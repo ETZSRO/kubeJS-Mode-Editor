@@ -23,6 +23,7 @@ public class ItemSearchScreen extends Screen {
     private final Consumer<ItemStack> onFill;   // 全部模式：直接填入
     private final Consumer<ItemStack> onPickup; // 背包模式：放到手上
     private final Runnable onClose;
+    private boolean quickSelect = false;
 
     // 状态
     private boolean showBackpack = false; // false=全部物品, true=背包
@@ -49,6 +50,14 @@ public class ItemSearchScreen extends Screen {
         this.onFill = onFill;
         this.onPickup = onPickup;
         this.onClose = onClose;
+        this.quickSelect = false;
+    }
+
+    /** 快速选择模式（改现有配方）：点物品直接触发，不选数量 */
+    public static ItemSearchScreen quickSelect(Consumer<ItemStack> onPickup, Runnable onClose) {
+        ItemSearchScreen s = new ItemSearchScreen(i -> {}, onPickup, onClose);
+        s.quickSelect = true;
+        return s;
     }
 
     @Override
@@ -182,9 +191,9 @@ public class ItemSearchScreen extends Screen {
             renderItemList(graphics, mouseX, mouseY);
         }
 
-        // 选中物品的底部确认栏
-        if (selectedItem != null) {
-            renderSelectionBar(graphics);
+        // 选中物品的底部确认栏（快速选择模式跳过）
+        if (selectedItem != null && !quickSelect) {
+            renderSelectionBar(graphics, mouseX, mouseY);
         }
     }
 
@@ -265,39 +274,51 @@ public class ItemSearchScreen extends Screen {
         }
     }
 
-    private void renderSelectionBar(GuiGraphics graphics) {
-        int barY = height - 65;
+    private void renderSelectionBar(GuiGraphics graphics, int mx, int my) {
+        int barY = height - 62;
         int barW = 300;
         int barX = (width - barW) / 2;
 
-        graphics.fill(barX, barY, barX + barW, barY + 50, 0xCC333333);
+        // 半透明圆角背景
+        graphics.fill(barX, barY, barX + barW, barY + 46, 0xDD1A1A2E);
+        graphics.renderOutline(barX, barY, barW, 46, 0xFF444466);
 
-        // 物品图标和名称
-        graphics.renderItem(selectedItem, barX + 8, barY + 8);
-        graphics.drawString(font, selectedItem.getHoverName().getString(),
-            barX + 30, barY + 6, 0xFFFFFF);
+        // 物品
+        graphics.renderItem(selectedItem, barX + 10, barY + 8);
+        graphics.renderItemDecorations(font, selectedItem, barX + 10, barY + 8);
+        graphics.drawString(font, "§f" + selectedItem.getHoverName().getString(), barX + 34, barY + 6, 0xFFFFFF);
+        graphics.drawString(font, "§7数量", barX + 34, barY + 24, 0x888888);
 
-        // 数量调整
-        graphics.drawString(font, "数量:", barX + 30, barY + 22, 0xAAAAAA);
-
-        int numX = barX + 60;
         // [-] 按钮
-        graphics.fill(numX, barY + 20, numX + 16, barY + 36, 0xFF555555);
-        graphics.drawCenteredString(font, "-", numX + 8, barY + 22, 0xFFFFFF);
+        int btnX = barX + 80, btnY = barY + 20;
+        int btnH = 16, btnGap = 4, numW = 24;
+        boolean hovMinus = mouseOver(mx, my, btnX, btnY, 16, btnH);
+        graphics.fill(btnX, btnY, btnX + 16, btnY + btnH, hovMinus ? 0xFF555577 : 0xFF333355);
+        graphics.renderOutline(btnX, btnY, 16, btnH, 0xFF6666AA);
+        graphics.drawCenteredString(font, "§f−", btnX + 8, btnY + 2, 0xFFFFFF);
 
         // 数量
-        graphics.drawCenteredString(font, String.valueOf(selectedCount),
-            numX + 38, barY + 22, 0xFFFF00);
+        graphics.drawCenteredString(font, "§e" + selectedCount, btnX + 20 + numW / 2, btnY + 2, 0xFFFF00);
 
         // [+] 按钮
-        graphics.fill(numX + 56, barY + 20, numX + 72, barY + 36, 0xFF555555);
-        graphics.drawCenteredString(font, "+", numX + 64, barY + 22, 0xFFFFFF);
+        int plusX = btnX + 20 + numW + btnGap;
+        boolean hovPlus = mouseOver(mx, my, plusX, btnY, 16, btnH);
+        graphics.fill(plusX, btnY, plusX + 16, btnY + btnH, hovPlus ? 0xFF555577 : 0xFF333355);
+        graphics.renderOutline(plusX, btnY, 16, btnH, 0xFF6666AA);
+        graphics.drawCenteredString(font, "§f+", plusX + 8, btnY + 2, 0xFFFFFF);
 
         // [确认] 按钮
-        int okX = barX + barW - 60;
-        graphics.fill(okX, barY + 12, okX + 50, barY + 38, 0xFF44AA44);
-        graphics.drawCenteredString(font, "✓ 确认", okX + 25, barY + 17, 0xFFFFFF);
+        int okX = barX + barW - 68, okW = 58, okH = 34;
+        boolean hovOk = mouseOver(mx, my, okX, barY + 6, okW, okH);
+        graphics.fill(okX, barY + 6, okX + okW, barY + 6 + okH, hovOk ? 0xFF337733 : 0xFF225522);
+        graphics.renderOutline(okX, barY + 6, okW, okH, 0xFF44AA44);
+        graphics.drawCenteredString(font, "§a✓ 确认", okX + okW / 2, barY + 14, 0xAAFFAA);
     }
+
+    private boolean mouseOver(int mx, int my, int x, int y, int w, int h) {
+        return mx >= x && mx <= x + w && my >= y && my <= y + h;
+    }
+    private int mx, my; // 缓存鼠标坐标
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -311,17 +332,19 @@ public class ItemSearchScreen extends Screen {
 
             if (my >= barY && my <= barY + 50 && mx >= barX && mx <= barX + 300) {
                 // [-] 按钮
-                if (mx >= barX + 60 && mx <= barX + 76) {
+                int btnX = barX + 80, btnY = barY + 20, btnH = 16;
+                if (mx >= btnX && mx <= btnX + 16 && my >= btnY && my <= btnY + btnH) {
                     if (selectedCount > 1) selectedCount--;
                     return true;
                 }
                 // [+] 按钮
-                if (mx >= barX + 116 && mx <= barX + 132) {
+                int plusX = btnX + 20 + 24 + 4;
+                if (mx >= plusX && mx <= plusX + 16 && my >= btnY && my <= btnY + btnH) {
                     if (selectedCount < 64) selectedCount++;
                     return true;
                 }
                 // [确认] 按钮
-                if (mx >= barX + 240 && mx <= barX + 290) {
+                if (mx >= barX + 300 - 68 && mx <= barX + 300 - 10 && my >= barY + 6 && my <= barY + 40) {
                     ItemStack result = selectedItem.copy();
                     result.setCount(selectedCount);
                     onFill.accept(result);
@@ -357,7 +380,14 @@ public class ItemSearchScreen extends Screen {
             if (mx >= listX && mx <= listX + 300) {
                 int idx = scrollOffset + (my - LIST_TOP) / ITEM_HEIGHT;
                 if (idx < filteredItems.size()) {
-                    selectItem(filteredItems.get(idx).copy());
+                    if (quickSelect) {
+                        ItemStack pick = filteredItems.get(idx).copy();
+                        pick.setCount(1);
+                        onPickup.accept(pick);
+                        // 不调用 onClose，由 onPickup 内部控制跳转
+                    } else {
+                        selectItem(filteredItems.get(idx).copy());
+                    }
                     return true;
                 }
             }

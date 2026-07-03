@@ -2,6 +2,8 @@ package com.etzsro.kubejseditor.gui;
 
 import com.etzsro.kubejseditor.recipe.RecipeData;
 import com.etzsro.kubejseditor.recipe.RecipeStorage;
+import com.etzsro.kubejseditor.gui.RecipeEditorScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -21,11 +23,17 @@ public class RecipeListScreen extends Screen {
     private boolean confirmClear = false;
     private boolean confirmSingleDelete = false;
     private int deletingIdx = -1;
+    private Screen parentScreen = null;
     private static final int ITEM_H = 28;
 
     public RecipeListScreen() {
         super(Component.literal("已保存配方"));
         refresh();
+    }
+
+    public RecipeListScreen(Screen parent) {
+        this();
+        this.parentScreen = parent;
     }
 
     private void refresh() {
@@ -92,21 +100,57 @@ public class RecipeListScreen extends Screen {
             g.drawString(font, "§7[" + typeLabel + "] §f" + outName, x + 24, iy + 3, 0xFFFFFF);
             g.drawString(font, "§7" + getInputSummary(r), x + 24, iy + 15, 0x888888);
 
-            // 快速删除
+            // 删除按钮（两步确认）
             int delX = panelX + panelW - 56;
             boolean dh = mx >= delX && mx <= delX + 40 && my >= iy && my <= iy + ITEM_H - 2;
-            g.fill(delX, iy + 2, delX + 40, iy + ITEM_H - 4, dh ? 0xFF884444 : 0xFF443333);
-            g.drawCenteredString(font, "✕", delX + 20, iy + 5, 0xFFAAAA);
+            if (confirmSingleDelete && deletingIdx == idx) {
+                g.fill(delX, iy + 2, delX + 40, iy + ITEM_H - 4, dh ? 0xFFCC3333 : 0xFF662222);
+                g.renderOutline(delX, iy + 2, 40, ITEM_H - 4, 0xFF884444);
+                g.drawCenteredString(font, "§c⚠确认?", delX + 20, iy + 5, 0xFFAAAA);
+            } else {
+                g.fill(delX, iy + 2, delX + 40, iy + ITEM_H - 4, dh ? 0xFF553333 : 0xFF333333);
+                g.renderOutline(delX, iy + 2, 40, ITEM_H - 4, 0xFF444444);
+                g.drawCenteredString(font, "§7✕", delX + 20, iy + 5, 0xAAAAAA);
+            }
         }
 
         int btmY = panelY + panelH - 16;
+        int midX = panelX + panelW / 2;
         if (recipes.size() > visible)
             g.drawCenteredString(font, "§7" + (scrollOffset + visible) + "/" + recipes.size(),
                 panelX + panelW / 2, btmY - 12, 0x666666);
 
+        int staged = RecipeEditorScreen.getStagedCount();
+        // 底部按钮行
         if (confirmClear) {
-            g.drawCenteredString(font, "§c⚠ 确认清空全部配方？ §a[Y]确认  §7[N]取消",
-                panelX + panelW / 2, btmY, 0xFFFFAA);
+            // 遮罩+弹窗
+            g.fill(0, 0, width, height, 0x88000000);
+            int pw = 220, ph = 55, px = (width - pw) / 2, py = (height - ph) / 2;
+            g.fill(px, py, px + pw, py + ph, 0xEE1A1A2E);
+            g.renderOutline(px, py, pw, ph, 0xFF884444);
+            g.drawCenteredString(font, "§c⚠ 确认删除全部 " + recipes.size() + " 个配方？", px + pw / 2, py + 10, 0xFFAAAA);
+            // [确认] 按钮
+            boolean hovY = mouseIn(mx, my, px + 30, py + 30, 60, 16);
+            g.fill(px + 30, py + 30, px + 90, py + 46, hovY ? 0xFF883333 : 0xFF663333);
+            g.renderOutline(px + 30, py + 30, 60, 16, 0xFFAA4444);
+            g.drawCenteredString(font, "确认删除", px + 60, py + 32, 0xFFFFFF);
+            // [取消] 按钮
+            boolean hovN = mouseIn(mx, my, px + 120, py + 30, 70, 16);
+            g.fill(px + 120, py + 30, px + 190, py + 46, hovN ? 0xFF555577 : 0xFF333355);
+            g.renderOutline(px + 120, py + 30, 70, 16, 0xFF6666AA);
+            g.drawCenteredString(font, "取消", px + 155, py + 32, 0xFFFFFF);
+        }
+
+        // 清空按钮
+        int clearX = panelX + 10, clearW = 70, clearY = btmY - 16;
+        boolean hovC = mx >= clearX && mx <= clearX + clearW && my >= clearY && my <= clearY + 14;
+        g.fill(clearX, clearY, clearX + clearW, clearY + 14, hovC ? 0xFF553333 : 0xFF333355);
+        g.renderOutline(clearX, clearY, clearW, 14, 0xFF884444);
+        g.drawCenteredString(font, "🗑 清空全部", clearX + clearW / 2, clearY + 1, 0xCC8888);
+
+        if (staged > 0) {
+            g.drawCenteredString(font, "§e📥" + staged + "个暂存待提交  §a[点击提交]  §7ESC返回",
+                panelX + panelW / 2, btmY, 0xAAAAAA);
         } else {
             g.drawCenteredString(font, "§7点击查看详情  §c清空全部  §7ESC返回",
                 panelX + panelW / 2, btmY, 0xAAAAAA);
@@ -180,21 +224,22 @@ public class RecipeListScreen extends Screen {
         if (confirmSingleDelete) {
             g.fill(panelX + 12, btnY, panelX + 12 + delW + 40, btnY + 18,
                 delHover ? 0xFFCC3333 : 0xFF883333);
+            g.renderOutline(panelX + 12, btnY, delW + 40, 18, 0xFF884444);
             g.drawCenteredString(font, "⚠ 确认删除", panelX + 12 + (delW + 40) / 2, btnY + 3, 0xFFFFFF);
-
-            // tip
             g.drawCenteredString(font, "§7§o删除后输入 /kubejs reload 刷新",
                 panelX + panelW / 2, btnY - 10, 0x666666);
         } else {
             g.fill(panelX + 12, btnY, panelX + 12 + delW, btnY + 18,
-                delHover ? 0xFFAA3333 : 0xFF663333);
+                delHover ? 0xFF555577 : 0xFF333355);
+            g.renderOutline(panelX + 12, btnY, delW, 18, 0xFF884444);
             g.drawCenteredString(font, "🗑 删除", panelX + 12 + delW / 2, btnY + 3, 0xFFFFFF);
         }
 
         // 返回
         g.fill(panelX + panelW - backW - 12, btnY, panelX + panelW - 12, btnY + 18,
             (mx >= panelX + panelW - backW - 12 && mx <= panelX + panelW - 12 && my >= btnY && my <= btnY + 18)
-            ? 0xFF555555 : 0xFF333333);
+            ? 0xFF555577 : 0xFF333355);
+        g.renderOutline(panelX + panelW - backW - 12, btnY, backW, 18, 0xFF6666AA);
         g.drawCenteredString(font, "✕ 返回", panelX + panelW - backW / 2 - 12, btnY + 3, 0xFFFFFF);
     }
 
@@ -315,20 +360,34 @@ public class RecipeListScreen extends Screen {
         int y = panelY + 30;
         int visible = (panelH - 66) / ITEM_H;
 
-        // 底部清空（含确认）
+        // 底部按钮
         int btmY = panelY + panelH - 18;
         int midX = panelX + panelW / 2;
-        if (confirmClear && iy >= btmY - 14 && iy <= btmY && ix >= midX - 80 && ix <= midX + 80) {
-            RecipeStorage.clearAll();
-            confirmClear = false;
-            refresh();
+        int staged = RecipeEditorScreen.getStagedCount();
+        // 弹窗确认/取消
+        if (confirmClear) {
+            int pw = 220, py = (height - 55) / 2, px = (width - pw) / 2;
+            if (iy >= py + 30 && iy <= py + 46) {
+                if (ix >= px + 30 && ix <= px + 90) { // 确认
+                    RecipeStorage.clearAll(); confirmClear = false; refresh();
+                } else if (ix >= px + 120 && ix <= px + 190) { // 取消
+                    confirmClear = false;
+                }
+            }
+            return true; // 弹窗时拦截所有点击
+        }
+
+        // 点击清空按钮 → 弹窗
+        int clearX = panelX + 10, clearW = 70, clearY2 = panelY + panelH - 34;
+        if (iy >= clearY2 && iy <= clearY2 + 14 && ix >= clearX && ix <= clearX + clearW) {
+            confirmClear = true;
             return true;
         }
-        if (iy >= btmY - 14 && iy <= btmY && ix >= midX - 40 && ix <= midX + 40) {
-            if (!confirmClear) { confirmClear = true; return true; }
-        }
-        if (iy >= btmY - 14 && iy <= btmY && ix >= midX + 50 && ix <= midX + 100) {
-            confirmClear = false;
+
+        // 提交暂存
+        if (!confirmClear && staged > 0 && iy >= btmY - 14 && iy <= btmY && ix >= midX - 60 && ix <= midX + 60) {
+            RecipeEditorScreen.commitStaged();
+            refresh();
             return true;
         }
 
@@ -393,6 +452,7 @@ public class RecipeListScreen extends Screen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == 256) {
             if (selectedRecipe != null) { selectedRecipe = null; return true; }
+            if (parentScreen != null) { minecraft.setScreen(parentScreen); return true; }
             onClose(); return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -400,4 +460,8 @@ public class RecipeListScreen extends Screen {
 
     @Override
     public boolean isPauseScreen() { return false; }
+
+    private boolean mouseIn(int mx, int my, int x, int y, int w, int h) {
+        return mx >= x && mx <= x + w && my >= y && my <= y + h;
+    }
 }

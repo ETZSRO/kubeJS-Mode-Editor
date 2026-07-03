@@ -35,11 +35,11 @@ public class DevModeOverlay {
 
         int staged = RecipeEditorScreen.getStagedCount();
         if (staged > 0) {
-            graphics.drawString(font, "§e📥 待提交: " + staged, x, y, COLOR_WARN);
+            graphics.drawString(font, "§e📥 待提交: " + staged + "  §7Ctrl+Enter提交", x, y, COLOR_WARN);
             y += 14;
+        } else {
+            graphics.drawString(font, "§7按K编辑脚本", x, y, COLOR_SECONDARY);
         }
-
-        graphics.drawString(font, "§7按 K 编辑脚本", x, y, COLOR_SECONDARY);
         y += 12;
 
         graphics.drawString(font, "§7/jsdev 退出", x, y, COLOR_SECONDARY);

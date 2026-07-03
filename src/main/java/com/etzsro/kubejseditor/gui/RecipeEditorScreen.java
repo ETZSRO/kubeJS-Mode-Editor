@@ -23,7 +23,10 @@ public class RecipeEditorScreen extends Screen {
     private RecipeType recipeType = RecipeType.SHAPED;
     private boolean isShapeless = false;
     private boolean typeMenuOpen = false;
-    private String removeOriginal = null; // 编辑现有配方时，要移除的原配方输出ID
+    private String removeOriginal = null;
+    private Screen returnTo = null;
+
+    public void setReturnTo(Screen s) { this.returnTo = s; } // 编辑现有配方时，要移除的原配方输出ID
 
     private final ItemStack[] inputSlots = new ItemStack[9];
     private ItemStack outputSlot = ItemStack.EMPTY;
@@ -244,13 +247,17 @@ public class RecipeEditorScreen extends Screen {
     }
 
     private void renderToggle(GuiGraphics g, int x, int y, String label, boolean active) {
-        g.fill(x, y, x + 52, y + 16, active ? 0xFF555555 : 0xFF333333);
-        g.drawCenteredString(font, label, x + 26, y + 3, active ? 0xFFFFFF : 0x888888);
+        g.fill(x, y, x + 52, y + 16, active ? 0xFF444466 : 0xFF333355);
+        g.renderOutline(x, y, 52, 16, active ? 0xFF6666AA : 0xFF444466);
+        g.drawCenteredString(font, label, x + 26, y + 5, active ? 0xFFFFFF : 0x888888);
     }
 
     private void renderButton(GuiGraphics g, int x, int y, int w, String t, boolean red) {
-        g.fill(x, y, x + w, y + 16, red ? 0xFF663333 : 0xFF444444);
-        g.drawCenteredString(font, t, x + w / 2, y + 3, 0xFFFFFF);
+        int bg = red ? 0xFF333355 : 0xFF333355;
+        int outline = red ? 0xFF884444 : 0xFF6666AA;
+        g.fill(x, y, x + w, y + 16, bg);
+        g.renderOutline(x, y, w, 16, outline);
+        g.drawCenteredString(font, t, x + w / 2, y + 4, 0xFFFFFF);
     }
 
     @Override
@@ -284,7 +291,7 @@ public class RecipeEditorScreen extends Screen {
         }
 
         // 输入格子（居中）
-        int slotY = guiTop + 36;
+        int slotY = guiTop + 46; // 与渲染 y 值对齐
         if (recipeType == RecipeType.SHAPED || recipeType == RecipeType.SHAPELESS) {
             int blockW = 3 * (SLOT_SIZE + 2) + 22 + SLOT_SIZE;
             int cx = guiLeft + (GUI_W - blockW) / 2;
@@ -330,7 +337,7 @@ public class RecipeEditorScreen extends Screen {
             if (imx >= guiLeft + 8 && imx <= guiLeft + 58) { saveRecipe(); return true; }
             if (imx >= guiLeft + 62 && imx <= guiLeft + 112) { stageRecipe(); return true; }
             if (imx >= guiLeft + 116 && imx <= guiLeft + 160) { clearAll(); return true; }
-            if (imx >= guiLeft + 164 && imx <= guiLeft + 212) { onClose(); return true; }
+            if (imx >= guiLeft + 164 && imx <= guiLeft + 212) { closeEditor(); return true; }
         }
 
         // 垃圾桶
@@ -479,9 +486,14 @@ public class RecipeEditorScreen extends Screen {
     private static void reloadKubeJS() { var p = Minecraft.getInstance().player; if (p != null) try { p.connection.sendCommand("kubejs reload server_scripts"); } catch (Exception ignored) {} }
 
     @Override public boolean keyPressed(int k, int s, int m) {
-        if (k == 256) { onClose(); return true; }
+        if (k == 256) { closeEditor(); return true; }
         if (k == 257 && (m & 2) != 0) { commitStaged(); return true; }
         return super.keyPressed(k, s, m);
+    }
+
+    private void closeEditor() {
+        if (returnTo != null) minecraft.setScreen(returnTo);
+        else onClose();
     }
     @Override public boolean isPauseScreen() { return false; }
 }
