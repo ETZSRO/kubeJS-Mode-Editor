@@ -46,23 +46,7 @@ public class WorkbenchButton {
     static void openExisting(Screen parent) {
         Minecraft.getInstance().setScreen(ItemSearchScreen.quickSelect(
             selected -> {
-                String outId = net.minecraft.core.registries.BuiltInRegistries.ITEM
-                    .getKey(selected.getItem()).toString();
-                if (Minecraft.getInstance().level != null) {
-                    var recipes = Minecraft.getInstance().level.getRecipeManager()
-                        .getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING);
-                    for (var r : recipes) {
-                        if (ItemStack.isSameItem(r.getResultItem(Minecraft.getInstance().level.registryAccess()), selected)) {
-                            RecipeEditorScreen editor = RecipeEditorScreen.fromExisting(r, outId);
-                            editor.setReturnTo(parent);
-                            Minecraft.getInstance().setScreen(editor);
-                            return;
-                        }
-                    }
-                }
-                if (Minecraft.getInstance().player != null)
-                    Minecraft.getInstance().player.displayClientMessage(
-                        Component.literal("§c未找到该物品的工作台配方"), false);
+                Minecraft.getInstance().setScreen(new ModifyChoiceScreen(parent, selected));
             },
             () -> Minecraft.getInstance().setScreen(parent)
         ));
@@ -70,5 +54,9 @@ public class WorkbenchButton {
 
     static void onView(Screen parent) {
         Minecraft.getInstance().setScreen(new RecipeListScreen(parent));
+    }
+
+    static void onTags(Screen parent) {
+        Minecraft.getInstance().setScreen(new TagEditorScreen());
     }
 }

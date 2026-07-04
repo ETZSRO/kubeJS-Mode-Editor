@@ -432,11 +432,15 @@ public class ItemSearchScreen extends Screen {
             if (mx >= sx && mx <= sx + size && my >= sy && my <= sy + size) {
                 ItemStack stack = inv.getItem(i);
                 if (!stack.isEmpty()) {
-                    // 不消耗背包物品，始终给1个
                     ItemStack pickup = stack.copy();
                     pickup.setCount(1);
-                    onPickup.accept(pickup);
+                    if (quickSelect) {
+                        onPickup.accept(pickup);
+                    } else {
+                        onFill.accept(pickup);
+                    }
                     onClose.run();
+                    return;
                 }
             }
         }
